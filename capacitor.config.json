@@ -1,6 +1,6 @@
 {
   "appId": "com.pawankhadka.hisab",
   "appName": "Hisab Calculator",
-  "webDir": ".",
+  "webDir": "www",
   "bundledWebRuntime": false
 }
