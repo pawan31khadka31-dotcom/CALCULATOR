@@ -1,0 +1,87 @@
+name: Build Android App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install packages
+        run: npm install
+
+      - name: Prepare www and AdMob
+        run: |
+          mkdir -p www
+          for f in index.html manifest.json sw.js icon-192.png icon-512.png icon.svg privacy.html about.html disclaimer.html; do
+            if [ -f "$f" ]; then cp "$f" www/; fi
+          done
+          cat << 'EOF' > admob-entry.js
+          import { AdMob, BannerAdSize, BannerAdPosition } from '@capacitor-community/admob';
+          try { localStorage.setItem('hisab2:wrapper', '1'); } catch (e) {}
+          document.addEventListener('DOMContentLoaded', async () => {
+            document.body.style.paddingBottom = '64px';
+            try {
+              await AdMob.initialize({ initializeForTesting: false });
+              await AdMob.showBanner({
+                adId: 'ca-app-pub-4910288899576442/2691823429',
+                adSize: BannerAdSize.ADAPTIVE_BANNER,
+                position: BannerAdPosition.BOTTOM_CENTER,
+                margin: 0,
+                isTesting: false
+              });
+            } catch (e) { console.error('AdMob error', e); }
+          });
+          EOF
+          npx esbuild admob-entry.js --bundle --outfile=www/admob-bundle.js
+          node -e "const fs=require('fs');let h=fs.readFileSync('www/index.html','utf8');h=h.replace(/<\/body>/i,'<script defer src=\"admob-bundle.js\"></script></body>');fs.writeFileSync('www/index.html',h);"
+
+      - name: Create Android project & add AdMob ID
+        run: |
+          npx cap add android
+          node -e "const fs=require('fs');const p='android/app/src/main/AndroidManifest.xml';let m=fs.readFileSync(p,'utf8');m=m.replace('</application>','    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-4910288899576442~6619635154\"/>\n    </application>');fs.writeFileSync(p,m);"
+          npx cap sync android
+
+      - name: Build APK & AAB
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug bundleRelease
+
+      - name: Sign AAB (when keystore secret is added)
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore release.jks \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            android/app/build/outputs/bundle/release/app-release.aab \
+            "$KEY_ALIAS"
+          rm -f release.jks
+
+      - name: Upload Build Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: hisab-android-build
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
