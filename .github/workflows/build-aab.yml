@@ -49,9 +49,26 @@ jobs:
           npx esbuild admob-entry.js --bundle --outfile=www/admob-bundle.js
           node -e "const fs=require('fs');let h=fs.readFileSync('www/index.html','utf8');h=h.replace(/<\/body>/i,'<script defer src=\"admob-bundle.js\"></script></body>');fs.writeFileSync('www/index.html',h);"
 
-      - name: Create Android project & add AdMob ID
+      - name: Create Android project, Icon & AdMob ID
         run: |
           npx cap add android
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          SRC_ICON="icon-512.png"
+          if [ ! -f "$SRC_ICON" ]; then SRC_ICON="icon-192.png"; fi
+          if [ -f "$SRC_ICON" ]; then
+            for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+              dir="android/app/src/main/res/mipmap-${d%%:*}"
+              sz="${d##*:}"
+              mkdir -p "$dir"
+              if command -v convert >/dev/null 2>&1; then
+                convert "$SRC_ICON" -resize "${sz}x${sz}" "$dir/ic_launcher.png"
+                cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+              else
+                cp icon-192.png "$dir/ic_launcher.png" 2>/dev/null || cp "$SRC_ICON" "$dir/ic_launcher.png"
+                cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+              fi
+            done
+          fi
           node -e "const fs=require('fs');const p='android/app/src/main/AndroidManifest.xml';let m=fs.readFileSync(p,'utf8');m=m.replace('</application>','    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-4910288899576442~6619635154\"/>\n    </application>');fs.writeFileSync(p,m);"
           npx cap sync android
 
