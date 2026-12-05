@@ -424,9 +424,11 @@ function evalX(e,deg){const x=pc(e).replace(/ mod /g,'%').replace(/×/g,'*').rep
   const R=deg?Math.PI/180:1,f={asin:a=>Math.asin(a)/R,acos:a=>Math.acos(a)/R,atan:a=>Math.atan(a)/R,sin:a=>{const v=Math.sin(a*R);return Math.abs(v)<1e-12?0:v},cos:a=>{const v=Math.cos(a*R);return Math.abs(v)<1e-12?0:v},tan:a=>Math.tan(a*R),log:Math.log10,ln:Math.log,sqrt:Math.sqrt,cbrt:Math.cbrt,exp:Math.exp,abs:Math.abs,fact:n=>{if(n<0||n%1||n>170)return NaN;let r=1;for(let i=2;i<=n;i++)r*=i;return r},PI:Math.PI,E:Math.E};
   return Function(...Object.keys(f),'"use strict";return ('+x+')')(...Object.values(f))}
 function Std(){const{L}=useC(),[mode,setMode]=useState('basic'),[deg,setDeg]=useState(true),[e,setE]=useState(''),[r,setR]=useState(''),[hist,setHist]=useState(''),[fresh,setFresh]=useState(false),[mem,setMem]=useState(0),exprRef=useRef(null),selRef=useRef(null),
+  hideVK=()=>{try{navigator.virtualKeyboard&&navigator.virtualKeyboard.hide&&navigator.virtualKeyboard.hide()}catch(_){}},
   ev=()=>{const x=evalX(e,deg);if(!isFinite(x))throw 0;return +x.toPrecision(12)},val=()=>{try{return ev()}catch(_){return parseFloat(String(r).replace(/,/g,''))||0}};
+  useEffect(()=>{const el=exprRef.current;if(el)try{el.setAttribute('virtualkeyboardpolicy','manual')}catch(_){}},[]);
   const getSel=()=>{const el=exprRef.current;if(el&&document.activeElement===el)return{s:el.selectionStart??e.length,e:el.selectionEnd??e.length,edited:!!(selRef.current&&selRef.current.edited)};const c=selRef.current;return c?{s:Math.min(c.s,e.length),e:Math.min(c.e,e.length),edited:!!c.edited}:{s:e.length,e:e.length,edited:false}};
-  const syncPos=(pos,edited=true)=>{selRef.current={s:pos,e:pos,edited};const el=exprRef.current;if(el&&document.activeElement===el)requestAnimationFrame(()=>{try{el.setSelectionRange(pos,pos)}catch(_){}})};
+  const syncPos=(pos,edited=true)=>{selRef.current={s:pos,e:pos,edited};const el=exprRef.current;if(el&&(edited||document.activeElement===el))requestAnimationFrame(()=>{try{if(document.activeElement!==el)el.focus({preventScroll:true});el.setSelectionRange(pos,pos);hideVK()}catch(_){}})};
   const live=(()=>{if(!e.trim())return '';try{const x=evalX(e,deg);if(!isFinite(x))return '';return fmt(+x.toPrecision(12))}catch(_){return ''}})();
   const press=k=>{
     if(k==='C'){setE('');setR('');setHist('');setFresh(false);selRef.current={s:0,e:0,edited:false};return}
@@ -452,13 +454,18 @@ function Std(){const{L}=useC(),[mode,setMode]=useState('basic'),[deg,setDeg]=use
     </div>
     <textarea
       ref=${exprRef}
+      inputMode="none"
       aria-label=${L('Calculation area','हिसाब लेख्ने ठाउँ')}
       placeholder="0"
       spellCheck=${false}
+      autoComplete="off"
+      autoCorrect="off"
+      autoCapitalize="off"
       value=${e}
+      onFocus=${hideVK}
       onChange=${ev=>{setE(ev.target.value);setFresh(false);setR('');selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
       onSelect=${ev=>{selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
-      onClick=${ev=>{selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
+      onClick=${ev=>{hideVK();selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
       onKeyUp=${ev=>{selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
       onKeyDown=${ev=>{if(ev.key==='Enter'){ev.preventDefault();press('=')}}}
       class="w-full bg-transparent text-right font-mono font-semibold text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
