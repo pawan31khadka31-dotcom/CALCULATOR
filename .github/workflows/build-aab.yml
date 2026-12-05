@@ -72,12 +72,19 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > release.jks
+            SP="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n')"
+            KP="$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')"
+            KA="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n ')"
+            if ! keytool -list -keystore release.jks -storepass "$SP" -alias "$KA" >/dev/null 2>&1; then
+              KA="$(keytool -list -keystore release.jks -storepass "$SP" 2>/dev/null | grep -E 'PrivateKeyEntry|KeyEntry' | head -n1 | cut -d',' -f1 | tr -d ' \r\n')"
+            fi
+            echo "Signing with alias length: ${#KA}"
             jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
               -keystore release.jks \
-              -storepass "$KEYSTORE_PASSWORD" \
-              -keypass "$KEY_PASSWORD" \
+              -storepass "$SP" \
+              -keypass "$KP" \
               android/app/build/outputs/bundle/release/app-release.aab \
-              "$KEY_ALIAS"
+              "$KA"
             rm -f release.jks
           else
             echo "No keystore secret yet - skipping signing"
