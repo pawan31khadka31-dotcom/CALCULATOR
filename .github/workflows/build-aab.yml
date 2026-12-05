@@ -52,23 +52,8 @@ jobs:
       - name: Create Android project, Icon & AdMob ID
         run: |
           npx cap add android
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
-          SRC_ICON="icon-512.png"
-          if [ ! -f "$SRC_ICON" ]; then SRC_ICON="icon-192.png"; fi
-          if [ -f "$SRC_ICON" ]; then
-            for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-              dir="android/app/src/main/res/mipmap-${d%%:*}"
-              sz="${d##*:}"
-              mkdir -p "$dir"
-              if command -v convert >/dev/null 2>&1; then
-                convert "$SRC_ICON" -resize "${sz}x${sz}" "$dir/ic_launcher.png"
-                cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
-              else
-                cp icon-192.png "$dir/ic_launcher.png" 2>/dev/null || cp "$SRC_ICON" "$dir/ic_launcher.png"
-                cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
-              fi
-            done
-          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
+          python3 -c "import os, shutil; from PIL import Image; src = 'icon-512.png' if os.path.exists('icon-512.png') else ('icon-192.png' if os.path.exists('icon-192.png') else ''); assert src; im = Image.open(src).convert('RGBA'); shutil.rmtree('android/app/src/main/res/mipmap-anydpi-v26', ignore_errors=True); [os.makedirs(f'android/app/src/main/res/mipmap-{d}', exist_ok=True) or im.resize((sz, sz)).save(f'android/app/src/main/res/mipmap-{d}/ic_launcher.png', 'PNG') or im.resize((sz, sz)).save(f'android/app/src/main/res/mipmap-{d}/ic_launcher_round.png', 'PNG') for d, sz in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]]; print('Icons generated from', src)" || echo "Icon conversion skipped, keeping default icons"
           node -e "const fs=require('fs');const p='android/app/src/main/AndroidManifest.xml';let m=fs.readFileSync(p,'utf8');m=m.replace('</application>','    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-4910288899576442~6619635154\"/>\n    </application>');fs.writeFileSync(p,m);"
           npx cap sync android
 
@@ -86,7 +71,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > release.jks
             jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
               -keystore release.jks \
               -storepass "$KEYSTORE_PASSWORD" \
