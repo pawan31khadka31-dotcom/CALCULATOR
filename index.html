@@ -418,66 +418,227 @@ function Byaj(){const{L}=useC(),[p,setP]=useState('100000'),[r,setR]=useState('2
 const SK={sin:'sin(',cos:'cos(',tan:'tan(','sin⁻¹':'asin(','cos⁻¹':'acos(','tan⁻¹':'atan(',ln:'ln(',log:'log(','x²':'^2','x³':'^3','xʸ':'^','√':'√(','∛':'∛(','eˣ':'exp(','10ˣ':'10^(','1/x':'^(-1)','x!':'!','|x|':'abs(',mod:' mod '};
 const pc=e=>{for(let n=0;n<12;n++){const m=e.match(/(\d+(?:\.\d+)?)%/);if(!m)break;const i=m.index,b=e.slice(0,i),a=e.slice(i+m[0].length),op=b.slice(-1);
   if((op==='+'||op==='−')&&b.length>1&&!/^\s*[×÷^]/.test(a)){const l=b.slice(0,-1);e='('+l+')'+op+'(('+l+')*'+m[1]+'/100)'+a}else e=b+'('+m[1]+'/100)'+a}return e};
-function evalX(e,deg){const x=pc(e).replace(/ mod /g,'%').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/π/g,'(PI)').replace(/\^/g,'**').replace(/(\d+(?:\.\d+)?)!/g,'fact($1)').replace(/\be\b/g,'(E)').replace(/√/g,'sqrt').replace(/∛/g,'cbrt'),
-  names=['asin','acos','atan','sin','cos','tan','log','ln','sqrt','cbrt','exp','abs','fact','PI','E'];
-  if(!/^[0-9+\-*/%().\s]*$/.test(x.replace(new RegExp('\\b('+names.join('|')+')\\b','g'),'')))throw 0;
+function evalX(e,deg){
+  let s=String(e||'').trim();if(!s)throw 0;
+  let bal=0;for(let i=0;i<s.length;i++){if(s[i]==='(')bal++;else if(s[i]===')')bal--}
+  if(bal>0)s+=')'.repeat(bal);
+  s=pc(s).replace(/ mod /g,'%').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/π/g,'(PI)').replace(/\^/g,'**').replace(/(\d+(?:\.\d+)?)!/g,'fact($1)').replace(/\be\b/g,'(E)').replace(/(\d)e(?![+-]?\d|[a-zA-Z])/g,'$1*(E)').replace(/√/g,'sqrt').replace(/∛/g,'cbrt');
+  s=s.replace(/(\d|\))\(/g,'$1*(').replace(/\)(\d)/g,')*$1').replace(/(\d)(?=(?:asin|acos|atan|sin|cos|tan|log|ln|sqrt|cbrt|exp|abs|\(PI\)|\(E\)))/g,'$1*');
+  const names=['asin','acos','atan','sin','cos','tan','log','ln','sqrt','cbrt','exp','abs','fact','PI','E'];
+  if(!/^[0-9+\-*/%().\s]*$/.test(s.replace(/(\d)e(?=[+-]?\d)/gi,'$1').replace(new RegExp('\\b('+names.join('|')+')\\b','g'),'')))throw 0;
   const R=deg?Math.PI/180:1,f={asin:a=>Math.asin(a)/R,acos:a=>Math.acos(a)/R,atan:a=>Math.atan(a)/R,sin:a=>{const v=Math.sin(a*R);return Math.abs(v)<1e-12?0:v},cos:a=>{const v=Math.cos(a*R);return Math.abs(v)<1e-12?0:v},tan:a=>Math.tan(a*R),log:Math.log10,ln:Math.log,sqrt:Math.sqrt,cbrt:Math.cbrt,exp:Math.exp,abs:Math.abs,fact:n=>{if(n<0||n%1||n>170)return NaN;let r=1;for(let i=2;i<=n;i++)r*=i;return r},PI:Math.PI,E:Math.E};
-  return Function(...Object.keys(f),'"use strict";return ('+x+')')(...Object.values(f))}
-function Std(){const{L}=useC(),[mode,setMode]=useState('basic'),[deg,setDeg]=useState(true),[e,setE]=useState(''),[r,setR]=useState(''),[hist,setHist]=useState(''),[fresh,setFresh]=useState(false),[mem,setMem]=useState(0),exprRef=useRef(null),selRef=useRef(null),
+  return Function(...Object.keys(f),'"use strict";return ('+s+')')(...Object.values(f))}
+function smartParen(expr,pos){
+  const b=expr.slice(0,pos);let bal=0;for(let i=0;i<b.length;i++){if(b[i]==='(')bal++;else if(b[i]===')')bal--}
+  const last=b.trimEnd().slice(-1);
+  if(bal>0&&/[\d)%!πe]/.test(last))return ')';
+  if(/[\d)%!πe]/.test(last))return '×(';
+  return '('}
+function toggleSign(expr,s,end){
+  if(s!==end){
+    const seg=expr.slice(s,end);
+    if(seg.startsWith('(-')&&seg.endsWith(')')){const inner=seg.slice(2,-1);return{e:expr.slice(0,s)+inner+expr.slice(end),p:s+inner.length}}
+    if(seg.startsWith('(-')){const inner=seg.slice(2);return{e:expr.slice(0,s)+inner+expr.slice(end),p:s+inner.length}}
+    const w='(-'+seg+')';return{e:expr.slice(0,s)+w+expr.slice(end),p:s+w.length}}
+  const b=expr.slice(0,s),a=expr.slice(s);
+  const mWrap=b.match(/\(-(\d*\.?\d+(?:e[+-]?\d+)?)\)$/i);
+  if(mWrap){const rep=mWrap[1];return{e:b.slice(0,mWrap.index)+rep+a,p:mWrap.index+rep.length}}
+  const mOpen=b.match(/\(-(\d*\.?\d+(?:e[+-]?\d+)?)$/i);
+  if(mOpen){const rep=mOpen[1];return{e:b.slice(0,mOpen.index)+rep+a,p:mOpen.index+rep.length}}
+  if(b.endsWith('(-'))return{e:b.slice(0,-2)+a,p:b.length-2};
+  const mNum=b.match(/(\d*\.?\d+)$/);
+  if(mNum){const rep='(-'+mNum[1];return{e:b.slice(0,mNum.index)+rep+a,p:mNum.index+rep.length}}
+  if(b===''||/[+\-−×÷(^]$/.test(b))return{e:b+'(-'+a,p:s+2};
+  return{e:'(-'+expr,p:s+2}}
+function Std({go}){const{L}=useC(),[sciOpen,setSciOpen]=useState(false),[histOpen,setHistOpen]=useState(false),[deg,setDeg]=useState(true),[e,setE]=useState(''),[r,setR]=useState(''),[hist,setHist]=useState(()=>{try{const x=JSON.parse(localStorage.getItem('hisab2:calcHist')||'[]');return Array.isArray(x)?x:[]}catch(_){return[]}}),[fresh,setFresh]=useState(false),[mem,setMem]=useState(0),exprRef=useRef(null),selRef=useRef(null),
   hideVK=()=>{try{navigator.virtualKeyboard&&navigator.virtualKeyboard.hide&&navigator.virtualKeyboard.hide()}catch(_){}},
+  saveHist=arr=>{setHist(arr);try{localStorage.setItem('hisab2:calcHist',JSON.stringify(arr));dispatchEvent(new Event('hisab-save'))}catch(_){}},
   ev=()=>{const x=evalX(e,deg);if(!isFinite(x))throw 0;return +x.toPrecision(12)},val=()=>{try{return ev()}catch(_){return parseFloat(String(r).replace(/,/g,''))||0}};
   useEffect(()=>{const el=exprRef.current;if(el)try{el.setAttribute('virtualkeyboardpolicy','manual')}catch(_){}},[]);
   const getSel=()=>{const el=exprRef.current;if(el&&document.activeElement===el)return{s:el.selectionStart??e.length,e:el.selectionEnd??e.length,edited:!!(selRef.current&&selRef.current.edited)};const c=selRef.current;return c?{s:Math.min(c.s,e.length),e:Math.min(c.e,e.length),edited:!!c.edited}:{s:e.length,e:e.length,edited:false}};
   const syncPos=(pos,edited=true)=>{selRef.current={s:pos,e:pos,edited};const el=exprRef.current;if(el&&(edited||document.activeElement===el))requestAnimationFrame(()=>{try{if(document.activeElement!==el)el.focus({preventScroll:true});el.setSelectionRange(pos,pos);hideVK()}catch(_){}})};
   const live=(()=>{if(!e.trim())return '';try{const x=evalX(e,deg);if(!isFinite(x))return '';return fmt(+x.toPrecision(12))}catch(_){return ''}})();
   const press=k=>{
-    if(k==='C'){setE('');setR('');setHist('');setFresh(false);selRef.current={s:0,e:0,edited:false};return}
+    if(k==='C'){setE('');setR('');setFresh(false);selRef.current={s:0,e:0,edited:false};syncPos(0,false);return}
     const sel=getSel();
     if(k==='⌫'){let nx=e,np=sel.s;if(sel.s!==sel.e){nx=e.slice(0,sel.s)+e.slice(sel.e);np=sel.s}else if(sel.s>0){nx=e.slice(0,sel.s-1)+e.slice(sel.e);np=sel.s-1}else return;setE(nx);setR('');setFresh(false);syncPos(np,true);return}
-    if(k==='='){try{const v=ev(),sv=String(v);setHist(e);setR(fmt(v));setE(sv);setFresh(true);selRef.current={s:sv.length,e:sv.length,edited:false}}catch(_){setR(L('Error','त्रुटि'))}return}
+    if(k==='='){if(!e.trim())return;try{const v=ev(),sv=String(v),fv=fmt(v);if(e.trim()!==sv){saveHist([{e:e.trim(),r:fv,t:Date.now()},...hist.filter(x=>x.e!==e.trim()||x.r!==fv)].slice(0,30))}setR(fv);setE(sv);setFresh(true);selRef.current={s:sv.length,e:sv.length,edited:false}}catch(_){setR(L('Error','त्रुटि'))}return}
+    if(k==='()'){const t=smartParen(e,sel.s),nx=e.slice(0,sel.s)+t+e.slice(sel.e),np=sel.s+t.length;setE(nx);setR('');setFresh(false);syncPos(np,true);return}
+    if(k==='+/-'){const res=toggleSign(e,sel.s,sel.e);setE(res.e);setR('');setFresh(false);syncPos(res.p,true);return}
     if(k==='MC'){setMem(0);return}if(k==='MS'){setMem(val());return}if(k==='M+'||k==='M−'){setMem(mem+(k==='M+'?1:-1)*val());return}
     const t=k==='MR'?String(mem):(SK[k]??k),cont=/^(?: mod |[+×÷−%^!])/.test(t);
     if(fresh&&!cont&&!sel.edited&&sel.s===e.length&&sel.e===e.length){setE(t);setFresh(false);setR('');syncPos(t.length,false);return}
     const nx=e.slice(0,sel.s)+t+e.slice(sel.e),np=sel.s+t.length;setE(nx);setFresh(false);setR('');syncPos(np,true)};
-  const isErr=r===L('Error','त्रुटि');
-  const B=(k,c,sz)=>html`<button type="button" key=${k} onMouseDown=${ev=>ev.preventDefault()} onClick=${()=>press(k)} class=${sz+' rounded-xl font-semibold transition active:scale-95 '+c}>${k}</button>`,
-  basic=['C','(',')','⌫','7','8','9','÷','4','5','6','×','1','2','3','−','0','.','%','+'],
-  sci=['sin','cos','tan','ln','log','x²','x³','xʸ','√','∛','eˣ','10ˣ','1/x','x!','|x|','π','e','sin⁻¹','cos⁻¹','tan⁻¹','mod'];
-  return html`<div class="space-y-3"><${Card}>
-  <div class="mb-3 rounded-xl bg-slate-100 p-4 text-right dark:bg-slate-950">
-    <div class="mb-1 flex items-center justify-between gap-2 text-xs">
-      ${mode==='sci'?html`<button type="button" onClick=${()=>setDeg(!deg)} class="rounded-md border border-cyan-500/50 px-2 py-0.5 font-semibold text-cyan-600 dark:text-cyan-400">${deg?'DEG':'RAD'}</button>`:html`<span class="text-slate-400">${L('Tap box to edit','सिधै थिचेर सच्याउनुहोस्')}</span>`}
-      <div class="flex items-center gap-2 min-w-0">
-        ${hist&&html`<button type="button" onClick=${()=>{setE(hist);setR('');setFresh(false);syncPos(hist.length,true)}} class="truncate font-mono text-slate-500 hover:underline" style=${{maxWidth:'160px'}} title=${hist}>${hist}</button>`}
-        <span class="text-amber-500 shrink-0">${mem!==0?'M '+fmt(mem):''}</span>
+  const isErr=r===L('Error','त्रुटि'),hasVal=e.length>0;
+  const sci=['sin','cos','tan','ln','log','x²','x³','xʸ','√','∛','eˣ','10ˣ','1/x','x!','|x|','π','e','sin⁻¹','cos⁻¹','tan⁻¹','mod'];
+  const keys=[
+    ['C','clear'],['()','op'],['%','op'],['÷','op'],
+    ['7','num'],['8','num'],['9','num'],['×','op'],
+    ['4','num'],['5','num'],['6','num'],['−','op'],
+    ['1','num'],['2','num'],['3','num'],['+','op'],
+    ['+/-','num'],['0','num'],['.','num'],['=','eq']];
+  const btnCls=([k,t])=>'oc-btn'+(t==='clear'?' oc-clear':t==='op'?' oc-op':t==='eq'?' oc-eq':' oc-num')+(k==='()'||k==='+/-'?' oc-sm':'');
+  return html`<div class=${'oneui-calc'+(sciOpen?' sci-mode':'')}>
+    <style>
+      .oneui-calc{position:relative;display:flex;flex-direction:column;height:100dvh;max-height:100dvh;width:100%;max-width:480px;margin:0 auto;background:#ffffff;color:#222529;padding:max(env(safe-area-inset-top),8px) 18px max(env(safe-area-inset-bottom),16px);overflow:hidden;box-sizing:border-box;font-family:Inter,'Noto Sans Devanagari',system-ui,sans-serif}
+      .dark .oneui-calc{background:#0b1220;color:#f1f5f9}
+      .oc-top{display:flex;align-items:center;justify-content:space-between;min-height:36px;gap:8px;flex-shrink:0}
+      .oc-icon-nav{display:grid;place-items:center;width:36px;height:36px;border-radius:9999px;border:none;background:transparent;color:#6b7280;transition:background .15s,color .15s}
+      .oc-icon-nav:active{background:#f3f4f6}
+      .dark .oc-icon-nav{color:#94a3b8}
+      .dark .oc-icon-nav:active{background:#1e293b}
+      .oc-badges{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+      .oc-deg{border:1px solid #d1d5db;border-radius:9999px;padding:2px 10px;color:#4c9f2a;background:transparent;font-size:11px;font-weight:700;letter-spacing:.03em}
+      .dark .oc-deg{border-color:#334155;color:#6ec44a}
+      .oc-mem{color:#d97706;font-variant-numeric:tabular-nums}
+      .dark .oc-mem{color:#fbbf24}
+      .oc-display{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:space-between;padding:8px 4px 4px;position:relative;overflow:hidden}
+      .oc-input{flex:1 1 auto;width:100%;min-height:72px;border:none;outline:none;background:transparent;text-align:right;font-weight:400;font-size:clamp(2.25rem,9vw,3.1rem);line-height:1.25;letter-spacing:-.01em;color:#111827;caret-color:#20b2aa;resize:none;padding:12px 2px 4px;font-variant-numeric:tabular-nums;overflow-y:auto}
+      .dark .oc-input{color:#f8fafc;caret-color:#2dd4bf}
+      .oc-input::placeholder{color:#cbd5e1}
+      .dark .oc-input::placeholder{color:#334155}
+      .oc-preview{min-height:2.2rem;text-align:right;font-size:clamp(1.25rem,5vw,1.65rem);font-weight:400;color:#6b7280;padding:0 2px 8px;word-break:break-all;font-variant-numeric:tabular-nums;flex-shrink:0}
+      .dark .oc-preview{color:#94a3b8}
+      .oc-preview.oc-err{font-size:1rem;color:#dc2626;font-weight:500}
+      .dark .oc-preview.oc-err{color:#f87171}
+      .oc-preview.oc-res{color:#4c9f2a;font-weight:500}
+      .dark .oc-preview.oc-res{color:#6ec44a}
+      .oc-toolbar{display:flex;align-items:center;justify-content:space-between;padding:10px 4px 12px;flex-shrink:0}
+      .oc-tools-left{display:flex;align-items:center;gap:22px}
+      .oc-tool{display:grid;place-items:center;width:36px;height:36px;border:none;border-radius:9999px;background:transparent;color:#6b7280;transition:background .15s,color .15s}
+      .oc-tool:active{background:#f3f4f6}
+      .dark .oc-tool{color:#94a3b8}
+      .dark .oc-tool:active{background:#1e293b}
+      .oc-tool.active{color:#4c9f2a;background:rgba(76,159,42,.1)}
+      .dark .oc-tool.active{color:#6ec44a;background:rgba(110,196,74,.14)}
+      .oc-bs{color:#4c9f2a}
+      .dark .oc-bs{color:#6ec44a}
+      .oc-bs:disabled{color:#b7d4ab;opacity:1}
+      .dark .oc-bs:disabled{color:#334155}
+      .oc-divider{height:1px;background:#e9ebee;margin:0 0 14px;flex-shrink:0}
+      .dark .oc-divider{background:#1e293b}
+      .oc-hist-panel{position:absolute;inset:0;z-index:5;background:#ffffff;display:flex;flex-direction:column;border-radius:16px;padding:4px 0 8px}
+      .dark .oc-hist-panel{background:#0b1220}
+      .oc-hist-head{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 10px;border-bottom:1px solid #f1f5f9;font-size:13px;font-weight:600;color:#475569;flex-shrink:0}
+      .dark .oc-hist-head{border-color:#1e293b;color:#cbd5e1}
+      .oc-hist-clear{border:none;background:transparent;color:#dc2626;font-size:12px;font-weight:600;padding:4px 8px;border-radius:8px}
+      .dark .oc-hist-clear{color:#f87171}
+      .oc-hist-list{flex:1 1 auto;overflow-y:auto;padding:6px 0}
+      .oc-hist-item{width:100%;text-align:right;border:none;background:transparent;padding:10px 6px;border-radius:12px;display:block;transition:background .12s}
+      .oc-hist-item:active{background:#f3f4f6}
+      .dark .oc-hist-item:active{background:#1e293b}
+      .oc-hist-expr{font-size:14px;color:#64748b;word-break:break-all}
+      .dark .oc-hist-expr{color:#94a3b8}
+      .oc-hist-res{font-size:18px;font-weight:600;color:#4c9f2a;font-variant-numeric:tabular-nums}
+      .dark .oc-hist-res{color:#6ec44a}
+      .oc-hist-empty{height:100%;display:grid;place-items:center;font-size:13px;color:#94a3b8;text-align:center}
+      .oc-sci{flex-shrink:0;margin-bottom:10px;display:flex;flex-direction:column;gap:6px}
+      .oc-mem-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+      .oc-sci-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+      .oc-sci-btn{height:34px;border:none;border-radius:9999px;background:#f5f6f7;color:#334155;font-size:11px;font-weight:600;padding:0 2px;white-space:nowrap;transition:transform .08s,background .12s}
+      .oc-sci-btn:active{transform:scale(.94);background:#e5e7eb}
+      .dark .oc-sci-btn{background:#162033;color:#cbd5e1}
+      .dark .oc-sci-btn:active{background:#23324d}
+      .oc-sci-mem{height:30px;font-size:11px;color:#64748b}
+      .dark .oc-sci-mem{color:#94a3b8}
+      .oc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;flex-shrink:0;align-items:center;justify-items:center}
+      .oc-btn{width:min(100%,clamp(56px,9.2dvh,76px));height:clamp(56px,9.2dvh,76px);border:none;border-radius:9999px;display:grid;place-items:center;font-weight:400;font-size:clamp(1.5rem,6vw,1.95rem);line-height:1;user-select:none;-webkit-user-select:none;transition:transform .08s ease,background-color .12s ease;font-variant-numeric:tabular-nums}
+      .oc-btn:active{transform:scale(.93)}
+      .oc-num{background:#f5f6f7;color:#222529}
+      .oc-num:active{background:#e5e7eb}
+      .dark .oc-num{background:#182235;color:#f1f5f9}
+      .dark .oc-num:active{background:#24334d}
+      .oc-op{background:#f5f6f7;color:#4c9f2a;font-size:clamp(1.65rem,6.5vw,2.1rem)}
+      .oc-op:active{background:#e5e7eb}
+      .dark .oc-op{background:#182235;color:#6ec44a}
+      .dark .oc-op:active{background:#24334d}
+      .oc-clear{background:#f5f6f7;color:#d94336;font-weight:500}
+      .oc-clear:active{background:#fee2e2}
+      .dark .oc-clear{background:#182235;color:#f87171}
+      .dark .oc-clear:active{background:#3b1f27}
+      .oc-sm{font-size:clamp(1.2rem,4.6vw,1.45rem);font-weight:400}
+      .oc-eq{background:#4c9f2a;color:#ffffff;font-size:clamp(1.8rem,7vw,2.25rem)}
+      .oc-eq:active{background:#3d8320}
+      .dark .oc-eq{background:#4c9f2a;color:#ffffff}
+      .dark .oc-eq:active{background:#5eb338}
+      .oneui-calc.sci-mode .oc-btn{width:min(100%,clamp(44px,6.6dvh,58px));height:clamp(44px,6.6dvh,58px);font-size:clamp(1.25rem,4.8vw,1.55rem)}
+      .oneui-calc.sci-mode .oc-op{font-size:clamp(1.35rem,5.2vw,1.7rem)}
+      .oneui-calc.sci-mode .oc-eq{font-size:clamp(1.5rem,5.8vw,1.8rem)}
+      .oneui-calc.sci-mode .oc-sm{font-size:clamp(1rem,3.8vw,1.2rem)}
+      .oneui-calc.sci-mode .oc-grid{gap:8px}
+      .oneui-calc.sci-mode .oc-divider{margin-bottom:10px}
+      @media (max-height:660px){.oc-btn{width:min(100%,clamp(48px,8.2dvh,64px));height:clamp(48px,8.2dvh,64px)}.oc-grid{gap:8px}.oc-toolbar{padding:6px 4px 8px}.oc-divider{margin-bottom:10px}}
+      @media (max-width:380px){.oc-sci-grid{gap:4px}.oc-sci-btn{font-size:10.5px;height:32px}.oc-grid{gap:10px}}
+    </style>
+    <div class="oc-top">
+      <button type="button" class="oc-icon-nav" onClick=${()=>go?go('home'):(location.hash='')} aria-label=${L('Back to home','गृहपृष्ठमा फर्कनुहोस्')}>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="oc-badges">
+        ${mem!==0&&html`<span class="oc-mem">M ${fmt(mem)}</span>`}
+        ${sciOpen&&html`<button type="button" class="oc-deg" onClick=${()=>setDeg(!deg)}>${deg?'DEG':'RAD'}</button>`}
       </div>
     </div>
-    <textarea
-      ref=${exprRef}
-      inputMode="none"
-      aria-label=${L('Calculation area','हिसाब लेख्ने ठाउँ')}
-      placeholder="0"
-      spellCheck=${false}
-      autoComplete="off"
-      autoCorrect="off"
-      autoCapitalize="off"
-      value=${e}
-      onFocus=${hideVK}
-      onChange=${ev=>{setE(ev.target.value);setFresh(false);setR('');selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
-      onSelect=${ev=>{selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
-      onClick=${ev=>{hideVK();selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
-      onKeyUp=${ev=>{selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
-      onKeyDown=${ev=>{if(ev.key==='Enter'){ev.preventDefault();press('=')}}}
-      class="w-full bg-transparent text-right font-mono font-semibold text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
-      style=${{minHeight:mode==='sci'?'96px':'136px',fontSize:'1.85rem',lineHeight:'1.35',resize:'none'}}
-    />
-    <div style=${{minHeight:'1.5rem'}} class=${'break-all font-mono font-semibold '+(isErr?'text-sm text-red-500':'text-lg text-amber-600 dark:text-amber-400')}>
-      ${r?(isErr?r:'= '+r):(live&&live!==e?'= '+live:'')}
+    <div class="oc-display">
+      <textarea
+        ref=${exprRef}
+        inputMode="none"
+        aria-label=${L('Calculation area','हिसाब लेख्ने ठाउँ')}
+        placeholder=""
+        spellCheck=${false}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        value=${e}
+        onFocus=${hideVK}
+        onChange=${ev=>{setE(ev.target.value);setFresh(false);setR('');selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
+        onSelect=${ev=>{selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
+        onClick=${ev=>{hideVK();selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
+        onKeyUp=${ev=>{selRef.current={s:ev.target.selectionStart,e:ev.target.selectionEnd,edited:true}}}
+        onKeyDown=${ev=>{if(ev.key==='Enter'){ev.preventDefault();press('=')}}}
+        class="oc-input"
+      />
+      <div class=${'oc-preview'+(isErr?' oc-err':r?' oc-res':'')}>
+        ${r?(isErr?r:''):(live&&live!==e?'= '+live:'')}
+      </div>
+      ${histOpen&&html`<div class="oc-hist-panel">
+        <div class="oc-hist-head">
+          <span>${L('History','इतिहास')}</span>
+          ${hist.length>0&&html`<button type="button" class="oc-hist-clear" onClick=${()=>saveHist([])}>${L('Clear history','मेटाउनुहोस्')}</button>`}
+        </div>
+        <div class="oc-hist-list">
+          ${hist.length===0?html`<div class="oc-hist-empty">${L('No calculations yet.','अहिलेसम्म कुनै हिसाब छैन।')}</div>`:hist.map((it,idx)=>html`<button key=${idx} type="button" class="oc-hist-item" onClick=${()=>{setE(it.e);setR('');setFresh(false);setHistOpen(false);syncPos(it.e.length,true)}}>
+            <div class="oc-hist-expr">${it.e}</div>
+            <div class="oc-hist-res">= ${it.r}</div>
+          </button>`)}
+        </div>
+      </div>`}
     </div>
-  </div>
-  ${mode==='sci'&&html`<div class="mb-2 grid grid-cols-5 gap-2">${['MC','MR','M+','M−','MS'].map(k=>B(k,'bg-slate-100 text-slate-500 dark:bg-slate-800','h-9 text-xs'))}</div><div class="mb-3 grid grid-cols-4 gap-2">${sci.map(k=>B(k,'bg-slate-100 text-cyan-700 dark:bg-slate-800 dark:text-cyan-300','h-11 text-sm'))}</div>`}
-  <div class="grid grid-cols-4 gap-2">${basic.map(k=>B(k,'÷×−+%'.includes(k)?'bg-amber-500/15 text-amber-600 dark:text-amber-400':k==='C'?'bg-red-500/15 text-red-500':'bg-slate-100 dark:bg-slate-800','h-14 text-lg'))}${B('=','col-span-4 bg-amber-500 text-slate-900','h-14 text-lg')}</div>
-  <//><${Seg} v=${mode} set=${setMode} opts=${[['basic',L('Basic','सामान्य')],['sci',L('Scientific','वैज्ञानिक')]]}/></div>`}
+    <div class="oc-toolbar">
+      <div class="oc-tools-left">
+        <button type="button" class=${'oc-tool'+(histOpen?' active':'')} onClick=${()=>setHistOpen(!histOpen)} aria-label=${L('History','इतिहास')} title=${L('History','इतिहास')}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
+        </button>
+        <button type="button" class="oc-tool" onClick=${()=>go?go('unit'):(location.hash='unit')} aria-label=${L('Unit converter','एकाइ परिवर्तन')} title=${L('Unit converter','एकाइ परिवर्तन')}>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7.5" width="19" height="9" rx="2"/><path d="M6.5 7.5v3.5M10 7.5v2.5M13.5 7.5v3.5M17 7.5v2.5"/></svg>
+        </button>
+        <button type="button" class=${'oc-tool'+(sciOpen?' active':'')} onClick=${()=>setSciOpen(!sciOpen)} aria-label=${L('Scientific mode','वैज्ञानिक मोड')} title=${L('Scientific mode','वैज्ञानिक मोड')}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M5.5 9.5l1.3 2 1.7-5h3"/><path d="M13 7.5h4.5M14.2 7.5v4M16.6 7.5v4"/><path d="M6.5 16h3.2c0-1.2-.7-1.9-1.6-1.9s-1.6.8-1.6 2 .7 1.9 1.7 1.9c.7 0 1.2-.3 1.5-.7"/><path d="M13 14.5h4.5M13 17.5h4.5"/></svg>
+        </button>
+      </div>
+      <button type="button" class="oc-tool oc-bs" disabled=${!hasVal} onMouseDown=${ev=>ev.preventDefault()} onClick=${()=>press('⌫')} aria-label=${L('Backspace','मेटाउनुहोस्')} title=${L('Backspace','मेटाउनुहोस्')}>
+        <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-7 7 7 7h12a1 1 0 001-1V6a1 1 0 00-1-1z"/><path d="M17.5 9.5l-5 5M12.5 9.5l5 5"/></svg>
+      </button>
+    </div>
+    <div class="oc-divider"></div>
+    ${sciOpen&&html`<div class="oc-sci">
+      <div class="oc-mem-row">${['MC','MR','M+','M−','MS'].map(k=>html`<button type="button" key=${k} class="oc-sci-btn oc-sci-mem" onMouseDown=${ev=>ev.preventDefault()} onClick=${()=>press(k)}>${k}</button>`)}</div>
+      <div class="oc-sci-grid">${sci.map(k=>html`<button type="button" key=${k} class="oc-sci-btn" onMouseDown=${ev=>ev.preventDefault()} onClick=${()=>press(k)}>${k}</button>`)}</div>
+    </div>`}
+    <div class="oc-grid">
+      ${keys.map(it=>html`<button type="button" key=${it[0]} class=${btnCls(it)} onMouseDown=${ev=>ev.preventDefault()} onClick=${()=>press(it[0])}>${it[0]}</button>`)}
+    </div>
+  </div>`}
 /* ---------- income / expense ---------- */
 const addDays=(s,n)=>{const t=new Date(s+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)},wkS=s=>addDays(s,-new Date(s+'T00:00:00Z').getUTCDay()),
   bsOf=s=>{const[p,q,r]=s.split('-').map(Number);return ad2bs(new Date(p,q-1,r))||[0,1,0]},bsT=s=>bsOf(s).join('-'),
@@ -808,15 +969,16 @@ function App(){const[lang,setLang]=useState(()=>localStorage.getItem('hisab2:lan
   useEffect(()=>{document.documentElement.classList.toggle('dark',dark);localStorage.setItem('hisab2:dark',dark?'1':'0')},[dark]);
   useEffect(()=>{localStorage.setItem('hisab2:lang',lang);document.documentElement.lang=lang;dispatchEvent(new Event('hisab-lang'))},[lang]);
   useEffect(()=>{const h=()=>setPage(location.hash.slice(1)||'home');addEventListener('hashchange',h);return()=>removeEventListener('hashchange',h)},[]);
+  useEffect(()=>{const f=document.querySelector('footer');if(f)f.style.display=page==='calc'?'none':''},[page]);
   useEffect(()=>{const check=()=>{try{const list=JSON.parse(localStorage.getItem('hisab2:reminders')||'[]'),fired=JSON.parse(localStorage.getItem('hisab2:remFired')||'{}'),now=Date.now();let changed=false;for(const x of list){if(x.done||!x.d||!x.h)continue;const due=new Date(x.d+'T'+x.h).getTime();if(!isFinite(due)||due>now)continue;const key=x.d+'T'+x.h;if(fired[x.id]===key)continue;if(now-due<=900000){fired[x.id]=key;changed=true;setDueAlert(x);playReminderChime();fireRemNotification('⏰ '+x.t,x.d+' '+x.h,'hisab-rem-'+x.id)}else{fired[x.id]=key;changed=true}}if(changed)localStorage.setItem('hisab2:remFired',JSON.stringify(fired))}catch(e){}};check();const iv=setInterval(check,5000);addEventListener('hisab-rem-check',check);addEventListener('visibilitychange',check);return()=>{clearInterval(iv);removeEventListener('hisab-rem-check',check);removeEventListener('visibilitychange',check)}},[]);
   const markAlertDone=id=>{try{const list=JSON.parse(localStorage.getItem('hisab2:reminders')||'[]').map(x=>x.id===id?{...x,done:true}:x);localStorage.setItem('hisab2:reminders',JSON.stringify(list));dispatchEvent(new Event('hisab-store-reminders'));dispatchEvent(new Event('hisab-save'))}catch(e){}setDueAlert(null)};
-  const go=p=>{location.hash=p==='home'?'':p;setPage(p);scrollTo(0,0)},Page=PAGES[page],all=CATS.flatMap(c=>c[2]).concat([['formulas','sigma','Advanced Formulas','उन्नत सूत्र']]),cur=all.find(x=>x[0]===page);
-  return html`<${Ctx.Provider} value=${{L,lang,cloud,openCloud:()=>setSheet(true)}}><div class="mx-auto min-h-screen max-w-xl px-4 pb-10">
-  ${page!=='notes'&&html`<header class="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between gap-2 border-b border-slate-200 bg-gray-100/85 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0b1220]/85"><button onClick=${()=>go('home')} class="flex items-center gap-2 font-bold" aria-label="Home"><span class="grid h-9 w-9 place-items-center rounded-xl bg-amber-500 text-slate-900"><${Icon} n="calc" c="h-5 w-5"/></span><span class="hidden min-[380px]:inline">Hisab</span></button>
+  const go=p=>{location.hash=p==='home'?'':p;setPage(p);scrollTo(0,0)},Page=PAGES[page],all=CATS.flatMap(c=>c[2]).concat([['formulas','sigma','Advanced Formulas','उन्नत सूत्र']]),cur=all.find(x=>x[0]===page),isCalc=page==='calc';
+  return html`<${Ctx.Provider} value=${{L,lang,cloud,openCloud:()=>setSheet(true)}}><div class=${isCalc?'':'mx-auto min-h-screen max-w-xl px-4 pb-10'} style=${isCalc?{minHeight:'100dvh',background:dark?'#0b1220':'#ffffff'}:undefined}>
+  ${page!=='notes'&&!isCalc&&html`<header class="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between gap-2 border-b border-slate-200 bg-gray-100/85 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0b1220]/85"><button onClick=${()=>go('home')} class="flex items-center gap-2 font-bold" aria-label="Home"><span class="grid h-9 w-9 place-items-center rounded-xl bg-amber-500 text-slate-900"><${Icon} n="calc" c="h-5 w-5"/></span><span class="hidden min-[380px]:inline">Hisab</span></button>
   <div class="flex items-center gap-2"><select value=${lang} onChange=${e=>setLang(e.target.value)} aria-label="Language" class="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-900"><option value="en">English</option><option value="ne">नेपाली</option></select>
   <button onClick=${()=>setDark(!dark)} aria-label="Theme" class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900"><${Icon} n=${dark?'sun':'moon'} c="h-5 w-5"/></button><button onClick=${()=>document.getElementById('share-btn').click()} aria-label=${L('Share','शेयर')} class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900"><${Icon} n="share" c="h-5 w-5"/></button><${CloudChip} c=${cloud} open=${()=>setSheet(true)}/></div></header>`}
-  ${dueAlert&&html`<div role="alert" class="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-500 bg-amber-500/15 p-3 shadow-sm"><div class="flex min-w-0 items-center gap-2"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500 text-slate-900"><${Icon} n="bell" c="h-5 w-5"/></span><div class="min-w-0"><b class="block truncate text-sm text-slate-900 dark:text-white">${dueAlert.t}</b><span class="text-xs text-slate-600 dark:text-slate-300">${dueAlert.d} ${dueAlert.h}</span></div></div><div class="flex shrink-0 items-center gap-2"><button type="button" onClick=${()=>markAlertDone(dueAlert.id)} class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white">${L('Done','सम्पन्न')}</button><button type="button" onClick=${()=>setDueAlert(null)} class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium dark:border-slate-600">${L('Close','बन्द')}</button></div></div>`}
-  <main>${page!=='home'&&Page?html`${page!=='notes'&&html`<div class=${(page==='calc'?'mb-3':'mb-5')+' flex items-center gap-2'}><button onClick=${()=>go('home')} class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 dark:border-slate-700" aria-label="Back"><${Icon} n="back" c="h-5 w-5"/></button>${page!=='calc'&&html`<h1 class="text-xl font-bold">${cur?L(cur[2],cur[3]):''}</h1>`}</div>`}<${Page}/>`:html`<${Home} go=${go}/>`}</main>
+  ${dueAlert&&html`<div role="alert" style=${isCalc?{position:'fixed',top:'10px',left:'12px',right:'12px',zIndex:50}:undefined} class="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-500 bg-amber-500/15 p-3 shadow-sm"><div class="flex min-w-0 items-center gap-2"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500 text-slate-900"><${Icon} n="bell" c="h-5 w-5"/></span><div class="min-w-0"><b class="block truncate text-sm text-slate-900 dark:text-white">${dueAlert.t}</b><span class="text-xs text-slate-600 dark:text-slate-300">${dueAlert.d} ${dueAlert.h}</span></div></div><div class="flex shrink-0 items-center gap-2"><button type="button" onClick=${()=>markAlertDone(dueAlert.id)} class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white">${L('Done','सम्पन्न')}</button><button type="button" onClick=${()=>setDueAlert(null)} class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium dark:border-slate-600">${L('Close','बन्द')}</button></div></div>`}
+  <main>${page!=='home'&&Page?html`${page!=='notes'&&!isCalc&&html`<div class="mb-5 flex items-center gap-2"><button onClick=${()=>go('home')} class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 dark:border-slate-700" aria-label="Back"><${Icon} n="back" c="h-5 w-5"/></button><h1 class="text-xl font-bold">${cur?L(cur[2],cur[3]):''}</h1></div>`}<${Page} go=${go}/>`:html`<${Home} go=${go}/>`}</main>
   </div>${sheet&&html`<${CloudSheet} c=${cloud} close=${()=>setSheet(false)}/>`}<//>`}
 ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
 
