@@ -58,10 +58,11 @@ jobs:
           npx cap sync android
 
       - name: Build APK & AAB
-        run: | 
-          [-f variables.gradle ] && sed -i -E 's/minSdkVersion\s*=\s*[0-9]+/minSdkVersion = 24/g' variables.gradle || true
-          [ -f app/build.gradle ] && sed -i -E 's/minSdkVersion\s+[0-9]+/minSdkVersion 24/g' app/build.gradle || true
+        run: |
           cd android
+          sed -i -E 's/minSdkVersion\s*=\s*[0-9]+/minSdkVersion = 24/g' variables.gradle
+          [ -f app/build.gradle ] && sed -i -E 's/minSdkVersion\s+[0-9]+/minSdkVersion 24/g' app/build.gradle || true
+          grep minSdkVersion variables.gradle app/build.gradle || true
           chmod +x gradlew
           ./gradlew assembleDebug bundleRelease
 
