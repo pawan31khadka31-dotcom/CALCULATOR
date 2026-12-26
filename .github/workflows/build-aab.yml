@@ -60,9 +60,11 @@ jobs:
       - name: Build APK & AAB
         run: |
           cd android
-          sed -i -E 's/minSdkVersion\s*=\s*[0-9]+/minSdkVersion = 24/g' variables.gradle
-          [ -f app/build.gradle ] && sed -i -E 's/minSdkVersion\s+[0-9]+/minSdkVersion 24/g' app/build.gradle || true
-          grep minSdkVersion variables.gradle app/build.gradle || true
+          sed -i -E 's/minSdkVersion\s*=\s*[0-9]+/minSdkVersion = 24/g; s/compileSdkVersion\s*=\s*[0-9]+/compileSdkVersion = 36/g; s/targetSdkVersion\s*=\s*[0-9]+/targetSdkVersion = 36/g' variables.gradle
+          [ -f app/build.gradle ] && sed -i -E 's/minSdkVersion\s+[0-9]+/minSdkVersion 24/g; s/compileSdk(Version)?\s+[0-9]+/compileSdk 36/g; s/targetSdkVersion\s+[0-9]+/targetSdkVersion 36/g; s/versionCode\s+[0-9]+/versionCode 2/g' app/build.gradle || true
+          echo "" >> gradle.properties
+          echo "android.suppressUnsupportedCompileSdk=36" >> gradle.properties
+          grep -E 'minSdkVersion|compileSdk|targetSdkVersion|versionCode' variables.gradle app/build.gradle || true
           chmod +x gradlew
           ./gradlew assembleDebug bundleRelease
 
